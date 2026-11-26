@@ -367,10 +367,17 @@ class WarrantyNewController extends Controller
     // Get products for a new warranty via AJAX for the certificates modal
     public function getProductsAjax($id)
     {
-        $warranty = WarrantyRegistrationNew::with(['productDetails', 'productDetails.productType', 'productDetails.productTypeVariant'])
-            ->where('user_id', Auth::id())
-            ->where('id', $id)
-            ->firstOrFail();
+        $user = Auth::user();
+        $isStaff = $user && $user->hasAnyRole(['admin', 'branch_admin', 'country_admin']);
+
+        $query = WarrantyRegistrationNew::with(['productDetails', 'productDetails.productType', 'productDetails.productTypeVariant'])
+            ->where('id', $id);
+
+        if (!$isStaff) {
+            $query->where('user_id', $user->id);
+        }
+
+        $warranty = $query->firstOrFail();
 
         $html = view('user.warranty.new.partials.products_table', [
             'products' => $warranty->productDetails,
@@ -385,17 +392,38 @@ class WarrantyNewController extends Controller
     // Show single warranty
     public function show($id)
     {
-        $warranty = WarrantyRegistrationNew::with(['productDetails', 'productDetails.productType', 'productDetails.productTypeVariant'])
-            ->where('user_id', Auth::id())
-            ->where('id', $id)
-            ->firstOrFail();
+        $user = Auth::user();
+        $isStaff = $user && $user->hasAnyRole(['admin', 'branch_admin', 'country_admin']);
 
-        $relatedWarranties = WarrantyRegistrationNew::where('invoice_number', $warranty->invoice_number)
+        $query = WarrantyRegistrationNew::with(['user', 'productDetails', 'productDetails.productType', 'productDetails.productTypeVariant'])
+            ->where('id', $id);
+
+        if (!$isStaff) {
+            $query->where('user_id', $user->id);
+        } elseif ($user->hasRole('branch_admin') && !$user->hasRole('admin')) {
+            $branchEmail = $user->email;
+            $cities = BranchEmail::where('commercial_email', $branchEmail)->pluck('city')->toArray();
+            $states = BranchEmail::where('commercial_email', $branchEmail)->pluck('state')->toArray();
+            $query->where(function ($q) use ($cities, $states) {
+                $q->whereIn('dealer_city', $cities)
+                  ->orWhereIn('dealer_state', $states);
+            });
+        }
+
+        $warranty = $query->firstOrFail();
+
+        $relatedQuery = WarrantyRegistrationNew::where('invoice_number', $warranty->invoice_number)
             ->where('invoice_date', $warranty->invoice_date)
             ->where('dealer_state', $warranty->dealer_state)
-            ->where('user_id', Auth::id())
-            ->where('id', '!=', $warranty->id)
-            ->get();
+            ->where('id', '!=', $warranty->id);
+
+        if (!$isStaff) {
+            $relatedQuery->where('user_id', $user->id);
+        } else {
+            $relatedQuery->where('user_id', $warranty->user_id);
+        }
+
+        $relatedWarranties = $relatedQuery->get();
 
         return view('user.warranty.new.show', compact('warranty', 'relatedWarranties'));
     }
@@ -580,8 +608,10 @@ class WarrantyNewController extends Controller
         $productDetail = ProductDetail::with(['warrantyRegistration', 'warrantyRegistration.user', 'productType', 'productTypeVariant'])
             ->findOrFail($id);
 
-        // Check if the product belongs to the authenticated user
-        if ($productDetail->warrantyRegistration->user_id !== Auth::id()) {
+        // Check if the product belongs to the authenticated user or user is staff
+        $user = Auth::user();
+        $isStaff = $user && $user->hasAnyRole(['admin', 'branch_admin', 'country_admin']);
+        if (!$isStaff && $productDetail->warrantyRegistration->user_id !== $user->id) {
             abort(403);
         }
 

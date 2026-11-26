@@ -6,14 +6,28 @@
                     <div class="d-flex justify-content-between align-items-center">
                         <h5 class="card-title mb-0">Warranty Details</h5>
                         <div>
-                            @if($warranty->status === 'modify')
+                            @if(auth()->check() && auth()->user()->hasAnyRole(['admin', 'branch_admin']))
+                                <a href="{{ route('branch.warranties.new.edit', $warranty->id) }}" class="btn btn-primary btn-sm">
+                                    <i class="fa fa-edit me-1"></i> Process Warranty
+                                </a>
+                            @elseif($warranty->status === 'modify' || $warranty->overall_status === 'modify')
                                 <a href="{{ route('user.warranty.new.edit', $warranty->id) }}"
                                    class="btn btn-warning btn-sm">
                                     <i class="fa fa-edit me-1"></i> Edit Warranty
                                 </a>
                             @endif
-                            <a href="{{ route('user.warranties.index') }}" class="btn btn-secondary btn-sm ms-1">
-                                <i class="fa fa-arrow-left me-1"></i> Back to List
+                            @php
+                                $backUrl = route('user.warranties.index');
+                                if (auth()->check()) {
+                                    if (auth()->user()->hasRole('admin')) {
+                                        $backUrl = route('admin.dashboard');
+                                    } elseif (auth()->user()->hasRole('branch_admin')) {
+                                        $backUrl = route('branch.dashboard');
+                                    }
+                                }
+                            @endphp
+                            <a href="{{ $backUrl }}" class="btn btn-secondary btn-sm ms-1">
+                                <i class="fa fa-arrow-left me-1"></i> Back
                             </a>
                         </div>
                     </div>
@@ -26,7 +40,12 @@
                                 <i class="fa fa-info-circle me-2 fs-5"></i>
                                 <strong>Shared Invoice Detected</strong>
                             </h6>
-                            <p class="mb-2 text-dark">We found <strong>{{ $relatedWarranties->count() }}</strong> other registrations in your account with the same invoice details (Invoice #{{ $warranty->invoice_number }}, {{ $warranty->invoice_date?->format('d M Y') ?? 'N/A' }}, {{ $warranty->dealer_state }}).</p>
+                            @php
+                                $accountText = (auth()->check() && auth()->user()->hasAnyRole(['admin', 'branch_admin', 'country_admin']))
+                                    ? 'for this customer'
+                                    : 'in your account';
+                            @endphp
+                            <p class="mb-2 text-dark">We found <strong>{{ $relatedWarranties->count() }}</strong> other registrations {{ $accountText }} with the same invoice details (Invoice #{{ $warranty->invoice_number }}, {{ $warranty->invoice_date?->format('d M Y') ?? 'N/A' }}, {{ $warranty->dealer_state }}).</p>
                             <div class="list-group list-group-flush rounded-3 border">
                                 @foreach($relatedWarranties as $related)
                                     <a href="{{ route('user.warranty.show', $related->id) }}" class="list-group-item list-group-item-action py-2 bg-white">
@@ -81,6 +100,27 @@
                             <h6><i class="fa fa-times-circle me-2"></i> Warranty Rejected</h6>
                             <p class="mb-0">{{ $warranty->admin_remarks ?? 'Your warranty registration has been rejected.' }}</p>
                         </div>
+                    @endif
+
+                    <!-- Customer Information (Staff View) -->
+                    @if(auth()->check() && auth()->user()->hasAnyRole(['admin', 'branch_admin', 'country_admin']) && $warranty->user)
+                    <div class="row mb-4">
+                        <div class="col-md-12">
+                            <h6 class="border-bottom pb-2">Customer Information</h6>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label text-muted">Customer Name</label>
+                            <p class="form-control-plaintext fw-semibold">{{ $warranty->user->name ?? 'N/A' }}</p>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label text-muted">Phone Number</label>
+                            <p class="form-control-plaintext fw-semibold">{{ $warranty->user->phone_number ?? 'N/A' }}</p>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label text-muted">Email</label>
+                            <p class="form-control-plaintext fw-semibold">{{ $warranty->user->email ?? 'N/A' }}</p>
+                        </div>
+                    </div>
                     @endif
 
                     <!-- Dealer Information -->

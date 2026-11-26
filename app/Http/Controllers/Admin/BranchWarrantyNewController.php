@@ -254,18 +254,24 @@ class BranchWarrantyNewController extends Controller
      */
     public function edit($id)
     {
-         // Get branch admin's cities and states to verify access logic again if needed, or rely on middleware/query scope
-        $branchEmail = Auth::user()->email;
-        $cities = BranchEmail::where('commercial_email', $branchEmail)->pluck('city')->toArray();
-        $states = BranchEmail::where('commercial_email', $branchEmail)->pluck('state')->toArray();
+        $user = Auth::user();
+        $isAdmin = $user->hasRole('admin');
 
-        $warranty = WarrantyRegistrationNew::with(['user', 'productDetails', 'productDetails.productType', 'productDetails.productTypeVariant'])
-            ->where('id', $id)
-            ->where(function ($query) use ($cities, $states) {
+        $query = WarrantyRegistrationNew::with(['user', 'productDetails', 'productDetails.productType', 'productDetails.productTypeVariant'])
+            ->where('id', $id);
+
+        if (!$isAdmin) {
+            $branchEmail = $user->email;
+            $cities = BranchEmail::where('commercial_email', $branchEmail)->pluck('city')->toArray();
+            $states = BranchEmail::where('commercial_email', $branchEmail)->pluck('state')->toArray();
+
+            $query->where(function ($query) use ($cities, $states) {
                  $query->whereIn('dealer_city', $cities)
                       ->orWhereIn('dealer_state', $states);
-            })
-            ->firstOrFail();
+            });
+        }
+
+        $warranty = $query->firstOrFail();
 
         $relatedWarranties = WarrantyRegistrationNew::where('invoice_number', $warranty->invoice_number)
             ->where('invoice_date', $warranty->invoice_date)
