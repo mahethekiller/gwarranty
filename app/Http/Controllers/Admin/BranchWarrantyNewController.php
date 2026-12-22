@@ -55,12 +55,12 @@ class BranchWarrantyNewController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request)
     {
         $user = Auth::user();
         $isAdmin = $user->hasRole('admin');
 
-        $query = WarrantyRegistrationNew::with(['user', 'productDetails'])
+        $query = WarrantyRegistrationNew::with(['user', 'productDetails', 'productDetails.productType', 'productDetails.productTypeVariant'])
             ->select('warranty_registrations_new.*');
 
         if (!$isAdmin) {
@@ -107,12 +107,15 @@ class BranchWarrantyNewController extends Controller
             ]);
         }
 
+        $this->applyWarrantyFilters($query, $request);
+
         $warranties = $query->orderBy('latest_in_group', 'desc')
             ->orderBy('invoice_number', 'asc')
             ->orderBy('invoice_date', 'asc')
             ->orderBy('dealer_state', 'asc')
             ->orderBy('created_at', 'desc')
-            ->paginate(10);
+            ->paginate(10)
+            ->withQueryString();
 
         return view('admin.branch.warranty.new.index', [
             'pageTitle' => 'Branch Warranty Management',
@@ -122,9 +125,48 @@ class BranchWarrantyNewController extends Controller
     }
 
     /**
+     * Apply search and status filters to the warranty query.
+     */
+    private function applyWarrantyFilters($query, Request $request): void
+    {
+        $search = trim((string) $request->input('search', ''));
+        $status = trim((string) $request->input('status', ''));
+
+        if ($search !== '') {
+            $like = '%' . $search . '%';
+            $query->where(function ($q) use ($like, $search) {
+                if (ctype_digit($search)) {
+                    $q->orWhere('warranty_registrations_new.id', (int) $search);
+                }
+                $q->orWhere('warranty_registrations_new.invoice_number', 'like', $like)
+                  ->orWhere('warranty_registrations_new.dealer_name', 'like', $like)
+                  ->orWhere('warranty_registrations_new.dealer_city', 'like', $like)
+                  ->orWhere('warranty_registrations_new.dealer_state', 'like', $like)
+                  ->orWhereHas('user', function ($uq) use ($like) {
+                      $uq->where('name', 'like', $like)
+                         ->orWhere('email', 'like', $like)
+                         ->orWhere('phone_number', 'like', $like);
+                  })
+                  ->orWhereHas('productDetails', function ($pq) use ($like) {
+                      $pq->where('serial_number', 'like', $like)
+                         ->orWhere('variant', 'like', $like)
+                         ->orWhere('product_name_design', 'like', $like)
+                         ->orWhereHas('productType', function ($ptq) use ($like) {
+                             $ptq->where('name', 'like', $like);
+                         });
+                  });
+            });
+        }
+
+        if (in_array($status, ['pending', 'approved', 'modify', 'rejected'], true)) {
+            $query->where('warranty_registrations_new.status', $status);
+        }
+    }
+
+    /**
      * Export branch warranties to CSV.
      */
-    public function exportCsv()
+    public function exportCsv(Request $request)
     {
         $user = Auth::user();
         $isAdmin = $user->hasRole('admin');
@@ -143,6 +185,8 @@ class BranchWarrantyNewController extends Controller
                   ->orWhereIn('dealer_state', $states);
             });
         }
+
+        $this->applyWarrantyFilters($query, $request);
 
         $warranties = $query->get();
 

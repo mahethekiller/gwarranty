@@ -14,11 +14,37 @@
     @endpush
     <div class="col-md-12 col-xl-12">
         <div class="card">
-            <div class="card-header d-flex justify-content-between align-items-center">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <h4 class="card-title mb-0">Branch Warranty Management</h4>
-                <a href="{{ route('branch.warranties.new.export') }}" class="btn btn-primary btn-sm"><i class="fa fa-download"></i> Export CSV</a>
+                <a href="{{ route('branch.warranties.new.export', request()->only(['search', 'status'])) }}" class="btn btn-primary btn-sm"><i class="fa fa-download"></i> Export CSV</a>
             </div>
             <div class="card-body">
+                <form method="GET" action="{{ route('branch.warranties.new.index') }}" class="row g-2 align-items-center mb-3">
+                    <div class="col-md-5 col-lg-5">
+                        <input type="text" name="search" class="form-control form-control-sm"
+                            value="{{ request('search') }}"
+                            placeholder="Search by ID, invoice, dealer, city, state, customer, serial no...">
+                    </div>
+                    <div class="col-md-3 col-lg-2">
+                        <select name="status" class="form-select form-select-sm">
+                            <option value="">All Statuses</option>
+                            <option value="pending" {{ request('status') === 'pending' ? 'selected' : '' }}>Pending</option>
+                            <option value="approved" {{ request('status') === 'approved' ? 'selected' : '' }}>Approved</option>
+                            <option value="modify" {{ request('status') === 'modify' ? 'selected' : '' }}>Modify</option>
+                            <option value="rejected" {{ request('status') === 'rejected' ? 'selected' : '' }}>Rejected</option>
+                        </select>
+                    </div>
+                    <div class="col-auto">
+                        <button type="submit" class="btn btn-primary btn-sm">
+                            <i class="fa fa-search me-1"></i> Search
+                        </button>
+                        @if(request()->filled('search') || request()->filled('status'))
+                            <a href="{{ route('branch.warranties.new.index') }}" class="btn btn-outline-secondary btn-sm ms-1">
+                                Reset
+                            </a>
+                        @endif
+                    </div>
+                </form>
                 <div class="table-responsive">
                     <table class="table table-bordered table-striped" id="warrantyTable">
                         <thead>
@@ -113,7 +139,14 @@
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="8" class="text-center">No warranties found for your branch.</td>
+                                <td colspan="{{ auth()->user()->hasRole('admin') ? 7 : 8 }}" class="text-center py-4 text-muted">
+                                    @if(request()->filled('search') || request()->filled('status'))
+                                        No warranties matched your search criteria.
+                                        <a href="{{ route('branch.warranties.new.index') }}" class="ms-1">Clear filters</a>
+                                    @else
+                                        No warranties found for your branch.
+                                    @endif
+                                </td>
                             </tr>
                             @endforelse
                         </tbody>

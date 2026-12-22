@@ -15,11 +15,14 @@ use Spatie\Permission\Models\Role;
 class UserManagement extends Controller
 {
 
-    public function index()
+    public function index(Request $request)
     {
-        $users = User::with('roles')->orderByDesc('id')->paginate(10);
-        // $users = User::role(['admin', 'branch_admin'])->with('roles')->get();
+        $query = User::with('roles')->orderByDesc('id');
+        $this->applyUserFilters($query, $request);
+
+        $users       = $query->paginate(10)->withQueryString();
         $roles       = Role::whereNotIn('name', ['user'])->get();
+        $allRoles    = Role::orderBy('id')->get();
         $branchNames = BranchEmail::select('branch_name')->distinct()->pluck('branch_name');
         return view('admin.users.index',
             [
@@ -29,10 +32,45 @@ class UserManagement extends Controller
                 "users"           => $users,
                 "products"        => Product::all(),
                 "roles"           => $roles,
+                "allRoles"        => $allRoles,
                 "branchNames"     => $branchNames,
             ]
 
         );
+    }
+
+    /**
+     * Apply search, role, and status filters to the user listing query.
+     */
+    private function applyUserFilters($query, Request $request): void
+    {
+        $search = trim((string) $request->input('search', ''));
+        $role   = trim((string) $request->input('role', ''));
+        $status = trim((string) $request->input('status', ''));
+
+        if ($search !== '') {
+            $like = '%' . $search . '%';
+            $query->where(function ($q) use ($like) {
+                $q->where('name', 'like', $like)
+                  ->orWhere('email', 'like', $like)
+                  ->orWhere('phone_number', 'like', $like)
+                  ->orWhere('status', 'like', $like)
+                  ->orWhereHas('roles', function ($rq) use ($like) {
+                      $rq->where('name', 'like', $like)
+                         ->orWhere('display_name', 'like', $like);
+                  });
+            });
+        }
+
+        if ($role !== '') {
+            $query->whereHas('roles', function ($rq) use ($role) {
+                $rq->where('name', $role);
+            });
+        }
+
+        if (in_array($status, ['active', 'inactive'], true)) {
+            $query->where('status', $status);
+        }
     }
 
     public function store(Request $request)
@@ -165,9 +203,11 @@ class UserManagement extends Controller
             'exists' => $exists,
         ]);
     }
-    public function exportCsv()
+    public function exportCsv(Request $request)
     {
-        $users = User::with('roles')->orderByDesc('id')->get();
+        $query = User::with('roles')->orderByDesc('id');
+        $this->applyUserFilters($query, $request);
+        $users = $query->get();
 
         $filename = "users_export_" . date('Y-m-d_H-i-s') . ".csv";
 

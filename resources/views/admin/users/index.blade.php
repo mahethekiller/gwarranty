@@ -137,7 +137,7 @@
 
     {{-- User list --}}
 
-    <div class="row">
+    <div class="row" id="user-list">
         <!-- [ sample-page ] start -->
         <div class="col-md-12 col-xl-12">
             <div class="card">
@@ -145,10 +145,44 @@
                     <div class="form-group row">
                         <div class="col-lg-12">
                             <div class="col-md-12 col-xl-12">
-                                <div class="d-flex justify-content-between align-items-center pb-2">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-2">
                                     <h4 class="mb-0">User List</h4>
-                                    <a href="{{ route('admin.users.export') }}" class="btn btn-primary btn-sm"><i class="fa fa-download"></i> Export CSV</a>
+                                    <a href="{{ route('admin.users.export', request()->only(['search', 'role', 'status'])) }}" class="btn btn-primary btn-sm"><i class="fa fa-download"></i> Export CSV</a>
                                 </div>
+                                <form method="GET" action="{{ route('admin.users.index') }}#user-list" class="row g-2 align-items-center mb-3">
+                                    <div class="col-md-4 col-lg-4">
+                                        <input type="text" name="search" class="form-control form-control-sm"
+                                            value="{{ request('search') }}"
+                                            placeholder="Search by name, email, phone, role...">
+                                    </div>
+                                    <div class="col-md-3 col-lg-2">
+                                        <select name="role" class="form-select form-select-sm">
+                                            <option value="">All Roles</option>
+                                            @foreach ($allRoles as $filterRole)
+                                                <option value="{{ $filterRole->name }}" {{ request('role') === $filterRole->name ? 'selected' : '' }}>
+                                                    {{ $filterRole->display_name ?? ucfirst($filterRole->name) }}
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                    <div class="col-md-2 col-lg-2">
+                                        <select name="status" class="form-select form-select-sm">
+                                            <option value="">All Statuses</option>
+                                            <option value="active" {{ request('status') === 'active' ? 'selected' : '' }}>Active</option>
+                                            <option value="inactive" {{ request('status') === 'inactive' ? 'selected' : '' }}>Inactive</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-auto">
+                                        <button type="submit" class="btn btn-primary btn-sm">
+                                            <i class="fa fa-search me-1"></i> Search
+                                        </button>
+                                        @if(request()->filled('search') || request()->filled('role') || request()->filled('status'))
+                                            <a href="{{ route('admin.users.index') }}#user-list" class="btn btn-outline-secondary btn-sm ms-1">
+                                                Reset
+                                            </a>
+                                        @endif
+                                    </div>
+                                </form>
                                 <div class="table-responsive">
                                     <table class="table table-bordered table-striped mb-0">
                                         <thead>
@@ -166,9 +200,9 @@
                                         <tbody>
 
 
-                                            @foreach ($users as $key => $user)
+                                            @forelse ($users as $key => $user)
                                                 <tr>
-                                                    <td>{{ $key + 1 }}</td>
+                                                    <td>{{ ($users->firstItem() ?? 1) + $key }}</td>
                                                     <td>{{ $user->name }}</td>
                                                     <td> {{ $user->roles->pluck('display_name')->implode(', ') }}</td>
                                                     <td>{{ $user->email }}</td>
@@ -202,7 +236,18 @@
 
                                                     </td>
                                                 </tr>
-                                            @endforeach
+                                            @empty
+                                                <tr>
+                                                    <td colspan="8" class="text-center py-4 text-muted">
+                                                        @if(request()->filled('search') || request()->filled('role') || request()->filled('status'))
+                                                            No users matched your search criteria.
+                                                            <a href="{{ route('admin.users.index') }}#user-list" class="ms-1">Clear filters</a>
+                                                        @else
+                                                            No users found.
+                                                        @endif
+                                                    </td>
+                                                </tr>
+                                            @endforelse
 
 
 
